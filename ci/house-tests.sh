@@ -17,7 +17,12 @@ $docker exec "$ctr" rm -rf "$v/seahub/tests"
 tar -C "$here" -cf - tests pytest.ini | $docker exec -i "$ctr" tar -C "$v/seahub" -xf -
 args=("$@")
 [ ${#args[@]} -gt 0 ] || args=(tests/api/endpoints/test_file_id.py tests/seahub/oauth)
-$docker exec -i "$ctr" bash -s -- "${args[@]}" <<'IN'
+# upstream's live-server API tests (tests/api/test_*.py) log in with these accounts
+pass=()
+for k in SEAHUB_TEST_USERNAME SEAHUB_TEST_PASSWORD SEAHUB_TEST_ADMIN_USERNAME SEAHUB_TEST_ADMIN_PASSWORD; do
+  [ -n "${!k:-}" ] && pass+=(-e "$k=${!k}")
+done
+$docker exec -i "${pass[@]}" "$ctr" bash -s -- "${args[@]}" <<'IN'
 set -e
 v=/opt/seafile/seafile-server-13.0.32
 [ -f /tmp/pydeps/.ok-1 ] || { pip3 install -q --disable-pip-version-check --root-user-action=ignore \
@@ -29,6 +34,7 @@ import os, sys
 pid, args = sys.argv[1], sys.argv[2:]
 env = dict(kv.split('=', 1) for kv in open('/proc/%s/environ' % pid).read().split('\0') if '=' in kv)
 env['PYTHONPATH'] = '/tmp/pydeps:' + env.get('PYTHONPATH', '')
+env.update({k: v for k, v in os.environ.items() if k.startswith('SEAHUB_TEST_')})
 env['DJANGO_SETTINGS_MODULE'] = 'seahub.test_settings'
 env['PYTHONDONTWRITEBYTECODE'] = '1'
 os.execvpe('python3', ['python3', '-m', 'pytest', '-p', 'no:cacheprovider', '-q'] + args, env)

@@ -3,6 +3,7 @@
 import os
 import sys
 import logging
+from urllib.parse import urlsplit, urlunsplit
 from django.http import HttpResponseRedirect
 from django.utils.translation import gettext as _
 
@@ -104,6 +105,24 @@ def oauth_check(func):
     return _decorated
 
 
+def get_oauth_redirect_url(request):
+    """The OAuth redirect URI for this request.
+
+    OAUTH_REDIRECT_URL by default. When the request's host (port ignored, case-insensitive)
+    is listed in OAUTH_REDIRECT_HOSTS, the same URL on that host instead, so a sign-in
+    started on any of the server's names comes back to it. Each listed host's callback
+    must be registered with the identity provider. Used for both the authorize step and
+    the token exchange, which must agree.
+    """
+    hosts = [h.lower() for h in getattr(settings, 'OAUTH_REDIRECT_HOSTS', None) or []]
+    host = request.get_host().split(':')[0].lower()
+    if host and host in hosts:
+        parts = urlsplit(REDIRECT_URL)
+        return urlunsplit((parts.scheme or 'https', host, parts.path or '/oauth/callback/',
+                           parts.query, ''))
+    return REDIRECT_URL
+
+
 # https://requests-oauthlib.readthedocs.io/en/latest/examples/github.html
 # https://requests-oauthlib.readthedocs.io/en/latest/examples/google.html
 @oauth_check
@@ -114,7 +133,7 @@ def oauth_login(request):
     """
     session = OAuth2Session(client_id=CLIENT_ID,
                             scope=SCOPE,
-                            redirect_uri=REDIRECT_URL)
+                            redirect_uri=get_oauth_redirect_url(request))
 
     try:
         authorization_url, state = session.authorization_url(AUTHORIZATION_URL)
@@ -139,7 +158,7 @@ def oauth_callback(request):
     session = OAuth2Session(client_id=CLIENT_ID,
                             scope=SCOPE,
                             state=request.session.get('oauth_state', None),
-                            redirect_uri=REDIRECT_URL)
+                            redirect_uri=get_oauth_redirect_url(request))
 
     service_url = get_service_url().strip('/')
 

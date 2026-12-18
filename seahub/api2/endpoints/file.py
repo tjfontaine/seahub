@@ -27,6 +27,7 @@ from seahub.views import check_folder_permission
 from seahub.utils.file_op import check_file_lock, if_locked_by_online_office
 from seahub.views.file import can_preview_file, can_edit_file
 from seahub.constants import PERMISSION_READ_WRITE
+from seahub.utils.file_id import file_id_enabled, get_dirent_uuid
 from seahub.utils.repo import parse_repo_perm, is_repo_admin, is_repo_owner
 from seahub.utils.file_types import SEADOC, \
         MARKDOWN_SUPPORT_CONVERT_TYPES, SDOC_SUPPORT_CONVERT_TYPES, \
@@ -88,6 +89,8 @@ class FileView(APIView):
             'can_preview': can_preview,
             'can_edit': can_edit,
         }
+        if file_obj and file_id_enabled():
+            file_info['file_uuid'] = get_dirent_uuid(repo_id, file_path, False)
 
         return file_info
 

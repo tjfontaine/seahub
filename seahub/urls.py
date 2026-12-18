@@ -30,6 +30,7 @@ from seahub.dingtalk.views import dingtalk_login, dingtalk_callback, \
 from seahub.api2.endpoints.search_file import SearchFile
 
 from seahub.api2.endpoints.smart_link import SmartLink, SmartLinkToken
+from seahub.api2.endpoints.file_id import RepoFileIdChangesView, FileIdView
 from seahub.api2.endpoints.groups import Groups, Group
 from seahub.api2.endpoints.all_groups import AllGroups
 from seahub.api2.endpoints.departments import Departments
@@ -348,6 +349,10 @@ urlpatterns = [
     ## user::smart-link
     re_path(r'^api/v2.1/smart-link/$', SmartLink.as_view(), name="api-v2.1-smart-link"),
     re_path(r'^api/v2.1/smart-links/(?P<token>[-0-9a-f]{36})/$', SmartLinkToken.as_view(), name="api-v2.1-smart-links-token"),
+
+    ## user::file-ids (stable file and folder ids)
+    re_path(r'^api/v2.1/repos/(?P<repo_id>[-0-9a-f]{36})/file-ids/changes/$', RepoFileIdChangesView.as_view(), name="api-v2.1-repo-file-id-changes"),
+    re_path(r'^api/v2.1/file-ids/(?P<file_uuid>[-0-9a-fA-F]{32,36})/$', FileIdView.as_view(), name="api-v2.1-file-id"),
 
     # search file by name
     re_path(r'^api/v2.1/search-file/$', SearchFile.as_view(), name='api-v2.1-search-file'),

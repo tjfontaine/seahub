@@ -80,6 +80,7 @@ from seahub.seadoc.models import SeadocHistoryName, SeadocCommentReply
 from seahub.utils.file_types import IMAGE, SEADOC
 from seahub.utils.file_revisions import get_file_revisions_after_renamed
 from seahub.utils.devices import do_unlink_device
+from seahub.utils.file_id import annotate_dirents, file_id_enabled, get_dirent_uuid
 from seahub.utils.repo import get_repo_owner, get_library_storages, \
         get_locked_files_by_dir, get_related_users_by_repo, \
         is_valid_repo_id_format, can_set_folder_perm_by_user, \
@@ -2435,6 +2436,8 @@ def get_dir_entrys_by_id(request, repo, path, dir_id, request_type=None):
     else:
         dentrys = dir_list + file_list
 
+    annotate_dirents(repo.id, path, dentrys)
+
     response = HttpResponse(json.dumps(dentrys), status=200,
                             content_type=json_content_type)
     response["oid"] = dir_id
@@ -3497,6 +3500,9 @@ class FileDetailView(APIView):
         entry["comment_total"] = comment_total
 
         entry["can_edit"], _ = can_edit_file(file_name, file_size, repo)
+
+        if file_id_enabled():
+            entry["file_uuid"] = get_dirent_uuid(repo_id, path, False)
 
         return Response(entry)
 

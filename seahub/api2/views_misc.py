@@ -4,6 +4,8 @@ from seahub.api2.utils import json_response
 from seahub import settings
 from seahub.utils import HAS_FILE_SEARCH, is_pro_version, HAS_FILE_SEASEARCH
 
+from seahub.utils.file_id import file_id_enabled, FILE_ID_FEATURE, FILE_ID_API_VERSION
+
 from constance import config
 
 
@@ -50,6 +52,10 @@ class ServerInfoView(APIView):
         enable_onlyoffice = getattr(settings, 'ENABLE_ONLYOFFICE', False)
         if enable_onlyoffice:
             features.append('onlyoffice')
+
+        if file_id_enabled():
+            features.append(FILE_ID_FEATURE)
+            info['file_id_version'] = FILE_ID_API_VERSION
 
         info['features'] = features
         return info

@@ -131,7 +131,8 @@ class SmartLinkToken(APIView):
         """
 
         uuid_map = FileUUIDMap.objects.get_fileuuidmap_by_uuid(token)
-        if not uuid_map:
+        # rows of deleted items are parked under a pseudo path (seafevents file_id)
+        if not uuid_map or not uuid_map.parent_path.startswith('/'):
             error_msg = 'token invalid.'
             return api_error(status.HTTP_400_BAD_REQUEST, error_msg)
 

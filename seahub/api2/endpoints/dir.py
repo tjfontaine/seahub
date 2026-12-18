@@ -27,6 +27,7 @@ from seahub.utils.file_types import IMAGE, VIDEO, PDF
 from seahub.base.models import UserStarredFiles
 from seahub.base.templatetags.seahub_tags import email2nickname, \
         email2contact_email
+from seahub.utils.file_id import annotate_dirents, file_id_enabled, get_dirent_uuid
 from seahub.utils.repo import parse_repo_perm
 from seahub.constants import PERMISSION_INVISIBLE
 from seahub.repo_metadata.models import RepoMetadata
@@ -315,6 +316,7 @@ class DirView(APIView):
                 # get dir file info list
                 dir_info_list, file_info_list = get_dir_file_info_list(username,
                         request_type, repo, parent_dir, with_thumbnail, thumbnail_size)
+                annotate_dirents(repo_id, parent_dir, dir_info_list + file_info_list)
                 all_dir_info_list.extend(dir_info_list)
                 all_file_info_list.extend(file_info_list)
         except Exception as e:
@@ -589,6 +591,8 @@ class DirDetailView(APIView):
             'mtime': timestamp_to_isoformat_timestr(dir_obj.mtime) if dir_obj else '',
             'permission': permission,
         }  
+        if file_id_enabled():
+            dir_info['dir_uuid'] = get_dirent_uuid(repo_id, path, True)
 
         # metadata enable check
         metadata = RepoMetadata.objects.filter(repo_id=repo_id).first()

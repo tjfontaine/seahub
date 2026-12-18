@@ -253,7 +253,7 @@ class DepartmentDetailDialog extends React.Component {
       <Modal isOpen={true} toggle={this.toggle}>
         {this.renderHeader()}
         <ModalBody>
-          <EmptyTip>
+          <EmptyTip size="sm">
             <h2>{gettext('No departments')}</h2>
           </EmptyTip>
         </ModalBody>

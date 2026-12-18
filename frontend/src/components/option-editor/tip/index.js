@@ -7,7 +7,8 @@ const Tip = ({ isSearchEnabled, hasAvailableOptions, searchValue, tip }) => {
   if (!hasAvailableOptions || !isSearchEnabled) {
     return (
       <div className="option-editor-no-results-tip option-editor-empty-tip">
-        <img src={`${mediaUrl}img/no-results.png`} alt="" width="100" height="100" className="option-editor-empty-tip-img" />
+        <img src={`${mediaUrl}img/no-results-48.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-light" />
+        <img src={`${mediaUrl}img/no-results-48-dark.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-dark" />
         {tip}
       </div>
     );
@@ -16,7 +17,8 @@ const Tip = ({ isSearchEnabled, hasAvailableOptions, searchValue, tip }) => {
   if (searchValue) {
     return (
       <div className="option-editor-no-results-tip option-editor-empty-tip">
-        <img src={`${mediaUrl}img/no-results.png`} alt="" width="100" height="100" className="option-editor-empty-tip-img" />
+        <img src={`${mediaUrl}img/no-results-48.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-light" />
+        <img src={`${mediaUrl}img/no-results-48-dark.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-dark" />
         {gettext('No results')}
       </div>
     );
@@ -24,7 +26,8 @@ const Tip = ({ isSearchEnabled, hasAvailableOptions, searchValue, tip }) => {
 
   return (
     <div className="option-editor-start-searching-tip option-editor-empty-tip">
-      <img src={`${mediaUrl}img/start-searching.png`} alt="" width="100" height="100" className="option-editor-empty-tip-img" />
+      <img src={`${mediaUrl}img/start-searching.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-light" />
+      <img src={`${mediaUrl}img/start-searching-dark.png`} alt="" className="option-editor-empty-tip-img option-editor-empty-tip-img-dark" />
       {gettext('Enter characters to start searching')}
     </div>
   );

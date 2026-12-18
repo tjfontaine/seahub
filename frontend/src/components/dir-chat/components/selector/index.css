@@ -101,7 +101,7 @@
   line-height: 22px;
 }
 
-.sea-ai-chat-file-selector-editor .option-editor-empty-tip-img {
+.sea-ai-chat-file-selector-editor .option-editor-empty-tip .option-editor-empty-tip-img {
   display: none;
 }
 
@@ -118,11 +118,11 @@
 }
 
 [data-bs-theme="light"] .sea-ai-chat-file-selector-editor .option-editor-no-results-tip::before {
-  background-image: url(../../../../../../media/img/no-results.png);
+  background-image: url(../../../../../../media/img/no-results-48.png);
 }
 
 [data-bs-theme="dark"] .sea-ai-chat-file-selector-editor .option-editor-no-results-tip::before {
-  background-image: url(../../../../../../media/img/no-results-dark.png);
+  background-image: url(../../../../../../media/img/no-results-48-dark.png);
 }
 
 [data-bs-theme="light"] .sea-ai-chat-file-selector-editor .option-editor-start-searching-tip::before {

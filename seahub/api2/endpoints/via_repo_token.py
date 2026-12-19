@@ -274,6 +274,10 @@ class ViaRepoDirView(APIView):
                 return api_error(status.HTTP_400_BAD_REQUEST,
                                  'name invalid.')
 
+            refusal = _house_case.mkdir_refusal(repo_id, parent_dir, new_dir_name)
+            if refusal:
+                return refusal
+
             retry_count = 0
             while retry_count < 10:
                 new_dir_name = check_filename_with_rename(repo_id,
@@ -1303,6 +1307,11 @@ class ViaRepoMoveDir(APIView):
         if check_folder_permission_by_repo_api(request, repo_id, src_parent_dir) != 'rw':
             error_msg = 'Permission denied.'
             return api_error(status.HTTP_403_FORBIDDEN, error_msg)
+
+        refusal = _house_case.merge_move_refusal(repo_id, src_parent_dir, src_folder_name,
+                                                 repo_id, dst_parent_dir)
+        if refusal:
+            return refusal
 
         username = request.repo_api_token_obj.generated_by
         move_folder_with_merge(username,

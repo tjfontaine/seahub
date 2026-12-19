@@ -395,6 +395,10 @@ class DirView(APIView):
                 return api_error(status.HTTP_400_BAD_REQUEST,
                                  'name invalid.')
 
+            refusal = _house_case.mkdir_refusal(repo_id, parent_dir, new_dir_name)
+            if refusal:
+                return refusal
+
             retry_count = 0
             while retry_count < 10:
                 new_dir_name = check_filename_with_rename(repo_id,

@@ -17,6 +17,7 @@ from seaserv import seafile_api
 from pysearpc import SearpcError
 
 from seahub.utils.timeutils import timestamp_to_isoformat_timestr
+from seahub.utils import house_case as _house_case
 from seahub.utils.repo import get_repo_owner
 from seahub.views.sysadmin import can_view_sys_admin_repo
 from seahub.views.file import send_file_access_msg
@@ -141,6 +142,10 @@ class AdminLibraryDirents(APIView):
             error_msg = 'is_file invalid.'
 
         username = request.user.username
+        if is_file == 'false':
+            refusal = _house_case.mkdir_refusal(repo_id, parent_dir, obj_name)
+            if refusal:
+                return refusal
         obj_name = check_filename_with_rename(repo_id, parent_dir, obj_name)
         try:
             if is_file == 'true':

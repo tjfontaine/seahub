@@ -3954,6 +3954,10 @@ class DirView(APIView):
                     error_msg = 'Permission denied.'
                     return api_error(status.HTTP_403_FORBIDDEN, error_msg)
 
+                refusal = _house_case.mkdir_refusal(repo_id, parent_dir, new_dir_name)
+                if refusal:
+                    return refusal
+
                 retry_count = 0
                 while retry_count < 10:
                     new_dir_name = check_filename_with_rename(repo_id,
@@ -3977,6 +3981,10 @@ class DirView(APIView):
                                                            '/')).can_create is False:
                     error_msg = 'Permission denied.'
                     return api_error(status.HTTP_403_FORBIDDEN, error_msg)
+
+                refusal = _house_case.mkdir_parents_refusal(repo_id, path)
+                if refusal:
+                    return refusal
 
                 try:
                     seafile_api.mkdir_with_parents(repo_id, '/',

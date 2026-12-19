@@ -132,3 +132,61 @@ def move_refusal(src_repo_id, src_dir, dst_repo_id, dst_dir, names):
             }, status=status.HTTP_409_CONFLICT)
         taken[key] = name
     return None
+
+
+def mkdir_refusal(repo_id, parent_dir, name):
+    """mkdir with an explicit name: in a case-insensitive library a name
+    that folds equal to an item already in `parent_dir` (the same name
+    included) is refused with the 409 Response instead of becoming
+    "X (1)". None otherwise, and always None in other libraries."""
+    return rename_refusal(repo_id, parent_dir, name, None)
+
+
+def mkdir_parents_refusal(repo_id, path):
+    """mkdir with create_parents: an existing folder with the exact name is
+    reused, as upstream does; a component that only folds equal to an
+    existing item would create a case twin, so it is refused (409). The
+    walk stops at the first component that does not exist yet."""
+    import posixpath
+    if not case_insensitive(repo_id):
+        return None
+    from seahub.utils import list_obj_names_in_dir
+    parent = '/'
+    for part in [p for p in path.strip('/').split('/') if p]:
+        names = list_obj_names_in_dir(repo_id, parent) or []
+        if part in names:
+            parent = posixpath.join(parent, part)
+            continue
+        return rename_refusal(repo_id, parent, part, None)
+    return None
+
+
+def merge_move_refusal(src_repo_id, src_parent_dir, name, dst_repo_id, dst_parent_dir):
+    """move-folder-merge: a folder whose exact name exists at the
+    destination is merged into it (upstream); everything else is moved
+    under its own name. In a case-insensitive destination, walk the merge
+    first and refuse (409) if any item would land next to a case twin, so
+    nothing is half-merged. None otherwise."""
+    import posixpath
+    import stat as _stat
+    from seaserv import seafile_api
+    if not case_insensitive(dst_repo_id):
+        return None
+
+    def dirents(repo_id, path):
+        return {d.obj_name: _stat.S_ISDIR(d.mode)
+                for d in (seafile_api.list_dir_by_path(repo_id, path) or [])}
+
+    def walk(src_dir, item, src_is_dir, dst_dir):
+        dst = dirents(dst_repo_id, dst_dir)
+        if src_is_dir and dst.get(item) is True:
+            src_path = posixpath.join(src_dir, item)
+            dst_path = posixpath.join(dst_dir, item)
+            for child, child_is_dir in dirents(src_repo_id, src_path).items():
+                r = walk(src_path, child, child_is_dir, dst_path)
+                if r:
+                    return r
+            return None
+        return move_refusal(src_repo_id, src_dir, dst_repo_id, dst_dir, [item])
+
+    return walk(src_parent_dir, name, True, dst_parent_dir)

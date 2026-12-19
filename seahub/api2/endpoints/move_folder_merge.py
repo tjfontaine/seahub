@@ -22,6 +22,7 @@ from seahub.utils.repo import get_repo_owner
 from seahub.settings import MAX_PATH
 
 from seaserv import seafile_api
+from seahub.utils import house_case as _house_case
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +175,11 @@ class MoveFolderMergeView(APIView):
 
             if seafile_api.check_quota(dst_repo_id, 0) < 0:
                 return api_error(HTTP_443_ABOVE_QUOTA, _("Out of quota."))
+
+        refusal = _house_case.merge_move_refusal(src_repo_id, src_parent_dir, src_folder_name,
+                                                 dst_repo_id, dst_parent_dir)
+        if refusal:
+            return refusal
 
         username = request.user.username
         move_folder_with_merge(username,

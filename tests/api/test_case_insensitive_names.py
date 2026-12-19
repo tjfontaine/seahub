@@ -4,6 +4,7 @@ Needs the house seafile-server fork; skips on a stock server.
 """
 import json
 import unittest
+from unittest.mock import patch
 
 from seaserv import seafile_api
 from seahub.test_utils import BaseTestCase
@@ -166,6 +167,71 @@ class CaseInsensitiveNamesTest(BaseTestCase):
         self.assertEqual(200, resp.status_code, resp.content[:300])
         self.assertEqual(['report (1).pdf', 'report.pdf'], self._names('/docs/'))
 
+    def test_mkdir_onto_case_twin_is_refused(self):
+        seafile_api.set_repo_case_insensitive(self.repo.id, True)
+        seafile_api.post_dir(self.repo.id, '/', 'Photos', self.user.username)
+        rid = self.repo.id
+        before = self._names()
+        for name in ('photos', 'PHOTOS', 'Photos'):
+            self._assert_409(self.client.post('/api/v2.1/repos/%s/dir/?p=/%s' % (rid, name),
+                             {'operation': 'mkdir'}), existing='Photos')
+            self._assert_409(self.client.post('/api2/repos/%s/dir/?p=/%s' % (rid, name),
+                             {'operation': 'mkdir'}), existing='Photos')
+        # create_parents: an exact existing parent is reused, a case twin is refused
+        resp = self.client.post('/api2/repos/%s/dir/?p=/Photos/2026' % rid,
+                                {'operation': 'mkdir', 'create_parents': 'true'})
+        self.assertEqual(201, resp.status_code, resp.content[:300])
+        self.assertEqual(['2026'], self._names('/Photos/'))
+        self._assert_409(self.client.post('/api2/repos/%s/dir/?p=/photos/2027' % rid,
+                         {'operation': 'mkdir', 'create_parents': 'true'}), existing='Photos')
+        self.assertEqual(before, self._names())
+        # a free name still works
+        resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/Videos' % rid, {'operation': 'mkdir'})
+        self.assertEqual(200, resp.status_code, resp.content[:300])
+        self.assertIn('Videos', self._names())
+        # repo-token API
+        from seahub.repo_api_tokens.models import RepoAPITokens
+        tok = RepoAPITokens.objects.create_token('case-test', rid, self.user.username, permission='rw')
+        hdr = {'HTTP_AUTHORIZATION': 'token ' + tok.token}
+        self._assert_409(self.client.post('/api/v2.1/via-repo-token/dir/?path=/pHoToS',
+                         {'operation': 'mkdir'}, **hdr), existing='Photos')
+        self.assertNotIn('pHoToS (1)', self._names())
+
+    @patch('seahub.api2.endpoints.admin.library_dirents.can_view_sys_admin_repo', return_value=True)
+    def test_admin_mkdir_onto_case_twin_is_refused(self, _can_view):
+        seafile_api.set_repo_case_insensitive(self.repo.id, True)
+        seafile_api.post_dir(self.repo.id, '/', 'Photos', self.user.username)
+        self.logout()
+        self.login_as(self.admin)
+        url = '/api/v2.1/admin/libraries/%s/dirents/?parent_dir=/' % self.repo.id
+        self._assert_409(self.client.post(url, {'obj_name': 'PHOTOS', 'is_file': 'false'}),
+                         existing='Photos')
+        self.assertNotIn('PHOTOS (1)', self._names())
+
+    def test_stock_library_mkdir_still_auto_renames(self):
+        seafile_api.post_dir(self.repo.id, '/', 'Photos', self.user.username)
+        resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/Photos' % self.repo.id,
+                                {'operation': 'mkdir'})
+        self.assertEqual(200, resp.status_code, resp.content[:300])
+        self.assertIn('Photos (1)', self._names())
+
+    def test_merge_move_refuses_nested_case_twin(self):
+        seafile_api.set_repo_case_insensitive(self.repo.id, True)
+        u = self.user.username
+        seafile_api.post_dir(self.repo.id, '/', 'a', u)
+        seafile_api.post_dir(self.repo.id, '/', 'b', u)
+        seafile_api.post_dir(self.repo.id, '/a/', 'X', u)
+        seafile_api.post_empty_file(self.repo.id, '/a/X/', 'note.txt', u)
+        seafile_api.post_dir(self.repo.id, '/b/', 'X', u)
+        seafile_api.post_empty_file(self.repo.id, '/b/X/', 'NOTE.txt', u)
+        data = json.dumps({'src_repo_id': self.repo.id, 'src_parent_dir': '/a/',
+                           'src_dirent_name': 'X', 'dst_repo_id': self.repo.id,
+                           'dst_parent_dir': '/b/'})
+        self._assert_409(self.client.post('/api/v2.1/move-folder-merge/', data, 'application/json'),
+                         existing='NOTE.txt')
+        self.assertEqual(['note.txt'], self._names('/a/X/'))
+        self.assertEqual(['NOTE.txt'], self._names('/b/X/'))
+
     def test_only_owner_or_admin(self):
         self.logout()
         self.login_as(self.admin)
@@ -176,14 +242,10 @@ class CaseInsensitiveNamesTest(BaseTestCase):
         resp = self.client.put(self.url, json.dumps({'case_insensitive': 'maybe'}), 'application/json')
         self.assertEqual(400, resp.status_code)
 
-    def test_rename_collision_409_and_mkdir_auto_rename(self):
+    def test_rename_collision_409(self):
         seafile_api.set_repo_case_insensitive(self.repo.id, True)
         seafile_api.post_dir(self.repo.id, '/', 'Photos', self.user.username)
-        # mkdir picks a free name with the folded compare
-        resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/photos' % self.repo.id,
-                                {'operation': 'mkdir'})
-        self.assertEqual(200, resp.status_code, resp.content[:300])
-        self.assertIn('photos (1)', self._names())
+        seafile_api.post_dir(self.repo.id, '/', 'photos (1)', self.user.username)
         # an explicit rename onto a case variant is refused (v2.1 and api2, file and dir)
         name = self.file.lstrip('/')
         for url, data in (
@@ -198,6 +260,7 @@ class CaseInsensitiveNamesTest(BaseTestCase):
             self.assertIn(body['existing'], ('Photos', 'photos (1)'))
         self.assertIn(name, self._names())
         self.assertNotIn('PHOTOS (2)', self._names())
+        self.assertNotIn('PHOTOS (1) (1)', self._names())
         # a case-only rename of the same item is allowed
         resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/Photos' % self.repo.id,
                                 {'operation': 'rename', 'newname': 'PhOtOs'})

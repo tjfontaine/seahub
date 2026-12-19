@@ -100,3 +100,35 @@ def rename_refusal(repo_id, parent_dir, new_name, old_name):
                 'existing': n,
             }, status=status.HTTP_409_CONFLICT)
     return None
+
+
+def move_refusal(src_repo_id, src_dir, dst_repo_id, dst_dir, names):
+    """A move keeps the item's own name, so in a case-insensitive
+    destination library it is refused, not auto-renamed, when a name in
+    `names` folds equal to an item already in `dst_dir` or to another name
+    in the same move: the 409 Response. None otherwise, and always None
+    when the destination library is not case-insensitive (upstream
+    auto-rename). Copies keep the free-name pick and do not call this."""
+    from rest_framework import status
+    from rest_framework.response import Response
+    import posixpath
+    if not names or not case_insensitive(dst_repo_id):
+        return None
+    if src_repo_id == dst_repo_id and \
+            posixpath.normpath(src_dir or '/') == posixpath.normpath(dst_dir or '/'):
+        return None  # a move onto itself is upstream's no-op
+    from seahub.utils import list_obj_names_in_dir
+    taken = {}
+    for n in list_obj_names_in_dir(dst_repo_id, dst_dir) or []:
+        taken.setdefault(fold_key(n), n)
+    for name in names:
+        key = fold_key(name)
+        if key in taken:
+            return Response({
+                'error_msg': 'A file or folder with this name already exists (names in this library ignore case).',
+                'error_code': 'name_collision',
+                'name': name,
+                'existing': taken[key],
+            }, status=status.HTTP_409_CONFLICT)
+        taken[key] = name
+    return None

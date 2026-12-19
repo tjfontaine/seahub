@@ -2697,6 +2697,10 @@ class OpMoveView(APIView):
             if seafile_api.check_quota(dst_repo, total_size) < 0:
                 return api_error(HTTP_443_ABOVE_QUOTA, _("Out of quota."))
 
+        refusal = _house_case.move_refusal(repo_id, parent_dir, dst_repo, dst_dir, obj_names)
+        if refusal:
+            return refusal
+
         # make new name
         dst_dirents = seafile_api.list_dir_by_path(dst_repo, dst_dir)
         dst_obj_names = [dirent.obj_name for dirent in dst_dirents]
@@ -3217,6 +3221,9 @@ class FileView(APIView):
             if perr:
                 return perr
             filename = os.path.basename(path)
+            refusal = _house_case.move_refusal(src_repo_id, src_dir, dst_repo_id, dst_dir, [filename])
+            if refusal:
+                return refusal
             new_filename = check_filename_with_rename(dst_repo_id, dst_dir, filename)
             try:
                 seafile_api.move_file(src_repo_id, src_dir,

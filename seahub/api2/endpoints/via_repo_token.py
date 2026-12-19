@@ -46,6 +46,7 @@ from seahub.repo_api_tokens.utils import get_dir_file_recursively
 from seahub.constants import PERMISSION_READ
 from seahub.tags.models import FileUUIDMap
 
+from seahub.utils import house_case as _house_case
 from seahub.utils import normalize_dir_path, check_filename_with_rename, gen_file_upload_url, is_valid_dirent_name, \
     normalize_file_path, render_error, gen_file_get_url, is_pro_version, gen_inner_file_upload_url, \
     get_file_type_and_ext, SEADOC
@@ -566,6 +567,11 @@ class ViaRepoBatchMove(APIView):
             error_msg = 'Folder %s not found.' % dst_parent_dir
             return api_error(status.HTTP_404_NOT_FOUND, error_msg)
 
+        refusal = _house_case.move_refusal(repo_id, src_parent_dir,
+                                           repo_id, dst_parent_dir, src_dirents)
+        if refusal:
+            return refusal
+
         username = request.user.username
 
         try:
@@ -1023,6 +1029,9 @@ class ViaRepoTokenFile(APIView):
                 return Response(file_info)
 
             filename = os.path.basename(path)
+            refusal = _house_case.move_refusal(repo_id, src_dir, repo_id, dst_dir, [filename])
+            if refusal:
+                return refusal
             new_file_name = check_filename_with_rename(repo_id, dst_dir, filename)
             try:
                 seafile_api.move_file(repo_id, src_dir,

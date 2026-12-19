@@ -433,6 +433,9 @@ class FileView(APIView):
                 return perr
 
             filename = os.path.basename(path)
+            refusal = _house_case.move_refusal(src_repo_id, src_dir, dst_repo_id, dst_dir, [filename])
+            if refusal:
+                return refusal
             new_file_name = check_filename_with_rename(dst_repo_id, dst_dir, filename)
             try:
                 seafile_api.move_file(src_repo_id, src_dir,

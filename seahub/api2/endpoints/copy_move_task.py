@@ -18,6 +18,7 @@ from seahub.api2.views import HTTP_443_ABOVE_QUOTA
 
 from seahub.views import check_folder_permission
 from seahub.utils import check_filename_with_rename
+from seahub.utils import house_case as _house_case
 from seahub.utils.repo import get_repo_owner, parse_repo_perm
 from seahub.utils.file_op import check_file_lock
 from seahub.settings import MAX_PATH
@@ -146,6 +147,13 @@ class CopyMoveTaskView(APIView):
             # check if above quota for dst repo
             if seafile_api.check_quota(dst_repo_id, current_size) < 0:
                 return api_error(HTTP_443_ABOVE_QUOTA, _("Out of quota."))
+
+        if operation == 'move':
+            refusal = _house_case.move_refusal(src_repo_id, src_parent_dir,
+                                               dst_repo_id, dst_parent_dir,
+                                               [src_dirent_name])
+            if refusal:
+                return refusal
 
         new_dirent_name = check_filename_with_rename(dst_repo_id,
                                                      dst_parent_dir,

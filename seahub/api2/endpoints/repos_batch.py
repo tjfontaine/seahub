@@ -16,6 +16,7 @@ import seaserv
 from seaserv import seafile_api, ccnet_api
 
 from seahub.utils import preconditions as house_preconds
+from seahub.utils import house_case as _house_case
 from seahub.api2.authentication import TokenAuthentication
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.utils import api_error
@@ -1054,6 +1055,14 @@ class ReposBatchMoveItemView(APIView):
                 result['failed'].append(common_dict)
                 continue
 
+            refusal = _house_case.move_refusal(src_repo_id, src_parent_dir,
+                                               dst_repo_id, dst_parent_dir,
+                                               [dst_obj_name])
+            if refusal:
+                common_dict.update(refusal.data)
+                result['failed'].append(common_dict)
+                continue
+
             try:
                 dst_obj_name = check_filename_with_rename(dst_repo_id,
                                                           dst_parent_dir,
@@ -1308,6 +1317,11 @@ class ReposAsyncBatchMoveItemView(APIView):
                     parse_repo_perm(folder_permission_dict[dirent]).can_edit_on_web is False:
                 error_msg = _("Can't move folder %s, please check its permission.") % dirent
                 return api_error(status.HTTP_403_FORBIDDEN, error_msg)
+
+        refusal = _house_case.move_refusal(src_repo_id, src_parent_dir,
+                                           dst_repo_id, dst_parent_dir, src_dirents)
+        if refusal:
+            return refusal
 
         dirents_map = {}
         dst_dirents = []
@@ -1571,6 +1585,11 @@ class ReposSyncBatchMoveItemView(APIView):
         expected_ids, perr = house_preconds.expected_ids_param(request, src_dirents)
         if perr:
             return perr
+
+        refusal = _house_case.move_refusal(src_repo_id, src_parent_dir,
+                                           dst_repo_id, dst_parent_dir, src_dirents)
+        if refusal:
+            return refusal
 
         # move file
         result = {}

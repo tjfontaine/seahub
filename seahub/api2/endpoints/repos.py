@@ -350,6 +350,9 @@ class ReposView(APIView):
         except Exception as e:
             logger.error('Error when sending user-login message: %s' % str(e))
 
+        # House fork: per-library case-insensitive names in the list too.
+        from seahub.utils import house_case
+        house_case.annotate(repo_info_list, 'repo_id')
         return Response({'repos': repo_info_list})
 
 

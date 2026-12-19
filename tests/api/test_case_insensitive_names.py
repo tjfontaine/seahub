@@ -47,6 +47,27 @@ class CaseInsensitiveNamesTest(BaseTestCase):
         resp = self.client.get('/api2/repos/%s/' % self.repo.id)
         self.assertTrue(json.loads(resp.content)['case_insensitive_names'])
 
+    def test_list_endpoints_carry_flag(self):
+        seafile_api.set_repo_case_insensitive(self.repo.id, True)
+        resp = self.client.get('/api/v2.1/repos/?type=mine')
+        mine = [r for r in json.loads(resp.content)['repos'] if r['repo_id'] == self.repo.id]
+        self.assertTrue(mine and mine[0]['case_insensitive_names'] is True, resp.content[:300])
+        resp = self.client.get('/api2/repos/')
+        mine = [r for r in json.loads(resp.content) if r['id'] == self.repo.id]
+        self.assertTrue(mine and mine[0]['case_insensitive_names'] is True, resp.content[:300])
+        seafile_api.set_repo_case_insensitive(self.repo.id, False)
+        resp = self.client.get('/api/v2.1/repos/?type=mine')
+        mine = [r for r in json.loads(resp.content)['repos'] if r['repo_id'] == self.repo.id]
+        self.assertIs(False, mine[0]['case_insensitive_names'])
+
+    def test_stock_library_rename_still_auto_renames(self):
+        seafile_api.post_dir(self.repo.id, '/', 'Photos', self.user.username)
+        seafile_api.post_dir(self.repo.id, '/', 'photos', self.user.username)
+        resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/photos' % self.repo.id,
+                                {'operation': 'rename', 'newname': 'Photos'})
+        self.assertEqual(200, resp.status_code, resp.content[:300])
+        self.assertIn('Photos (1)', self._names())
+
     def test_only_owner_or_admin(self):
         self.logout()
         self.login_as(self.admin)
@@ -65,20 +86,25 @@ class CaseInsensitiveNamesTest(BaseTestCase):
                                 {'operation': 'mkdir'})
         self.assertEqual(200, resp.status_code, resp.content[:300])
         self.assertIn('photos (1)', self._names())
-        # an explicit rename onto a case variant is refused
+        # an explicit rename onto a case variant is refused (v2.1 and api2, file and dir)
         name = self.file.lstrip('/')
-        resp = self.client.post('/api/v2.1/repos/%s/file/?p=%s' % (self.repo.id, self.file),
-                                {'operation': 'rename', 'newname': 'PHOTOS'})
-        # rename picks a free name too (check_filename_with_rename), so no 409
-        # here; "PHOTOS (1)" is taken by "photos (1)" after folding
-        self.assertEqual(200, resp.status_code, resp.content[:300])
-        self.assertIn('PHOTOS (2)', self._names())
+        for url, data in (
+                ('/api/v2.1/repos/%s/file/?p=%s' % (self.repo.id, self.file), {'operation': 'rename', 'newname': 'PHOTOS'}),
+                ('/api2/repos/%s/file/?p=%s' % (self.repo.id, self.file), {'operation': 'rename', 'newname': 'pHoToS'}),
+                ('/api/v2.1/repos/%s/dir/?p=%s' % (self.repo.id, self.folder), {'operation': 'rename', 'newname': 'PHOTOS (1)'}),
+                ('/api2/repos/%s/dir/?p=%s' % (self.repo.id, self.folder), {'operation': 'rename', 'newname': 'photos'})):
+            resp = self.client.post(url, data)
+            self.assertEqual(409, resp.status_code, (url, resp.status_code, resp.content[:300]))
+            body = json.loads(resp.content)
+            self.assertEqual('name_collision', body['error_code'])
+            self.assertIn(body['existing'], ('Photos', 'photos (1)'))
+        self.assertIn(name, self._names())
+        self.assertNotIn('PHOTOS (2)', self._names())
         # a case-only rename of the same item is allowed
         resp = self.client.post('/api/v2.1/repos/%s/dir/?p=/Photos' % self.repo.id,
                                 {'operation': 'rename', 'newname': 'PhOtOs'})
         self.assertEqual(200, resp.status_code, resp.content[:300])
         self.assertIn('PhOtOs', self._names())
-        self.assertNotIn(name, self._names())
 
     def test_collision_maps_to_409(self):
         from pysearpc import SearpcError

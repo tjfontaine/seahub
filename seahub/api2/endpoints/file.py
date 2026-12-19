@@ -15,6 +15,7 @@ from rest_framework import status
 
 from django.utils.translation import gettext as _
 
+from seahub.utils import house_case as _house_case
 from seahub.utils import preconditions as house_preconds
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.authentication import TokenAuthentication
@@ -335,6 +336,9 @@ class FileView(APIView):
                 return perr
 
             # rename file
+            refusal = _house_case.rename_refusal(repo_id, parent_dir, new_file_name, oldname)
+            if refusal:
+                return refusal
             new_file_name = check_filename_with_rename(repo_id, parent_dir, new_file_name,
                                                        ignore=oldname)
             try:

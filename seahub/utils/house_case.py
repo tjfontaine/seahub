@@ -66,3 +66,37 @@ def collision_response(exc):
         'name': info.get('name'),
         'existing': info.get('existing'),
     }, status=status.HTTP_409_CONFLICT)
+
+
+def annotate(items, id_key):
+    """Set case_insensitive_names on each library dict in a list answer
+    (one lookup per distinct library; seaf-server caches the flag)."""
+    seen = {}
+    for item in items:
+        rid = item.get(id_key)
+        if rid not in seen:
+            seen[rid] = case_insensitive(rid) if rid else False
+        item['case_insensitive_names'] = seen[rid]
+    return items
+
+
+def rename_refusal(repo_id, parent_dir, new_name, old_name):
+    """In a case-insensitive library an explicit rename onto a name that is
+    taken after folding (by another item) is refused: the 409 Response.
+    None otherwise, and always None in other libraries, which keep
+    upstream's auto-rename."""
+    from rest_framework import status
+    from rest_framework.response import Response
+    if new_name == old_name or not case_insensitive(repo_id):
+        return None
+    from seahub.utils import list_obj_names_in_dir
+    key = fold_key(new_name)
+    for n in list_obj_names_in_dir(repo_id, parent_dir) or []:
+        if n != old_name and fold_key(n) == key:
+            return Response({
+                'error_msg': 'A file or folder with this name already exists (names in this library ignore case).',
+                'error_code': 'name_collision',
+                'name': new_name,
+                'existing': n,
+            }, status=status.HTTP_409_CONFLICT)
+    return None

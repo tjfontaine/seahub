@@ -29,6 +29,7 @@ from django.http import HttpResponse
 from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from seahub.utils import house_case as _house_case
 from seahub.utils import preconditions as house_preconds
 from seahub.auth.utils import get_virtual_id_by_email
 from seahub.search.utils import is_path_in_virtual_root
@@ -1124,6 +1125,8 @@ class Repos(APIView):
             send_user_login_msg(email, timestamp, org_id)
         except Exception as e:
             logger.error('Error when sending user-login message: %s' % str(e))
+        # House fork: per-library case-insensitive names in the list too.
+        _house_case.annotate(repos_json, 'id')
         response = HttpResponse(json.dumps(repos_json), status=200,
                                 content_type=json_content_type)
         response["enable_encrypted_library"] = config.ENABLE_ENCRYPTED_LIBRARY
@@ -3163,6 +3166,9 @@ class FileView(APIView):
             expected_id, perr = house_preconds.expected_id_param(request)
             if perr:
                 return perr
+            refusal = _house_case.rename_refusal(repo_id, parent_dir, newname, oldname)
+            if refusal:
+                return refusal
             newname = check_filename_with_rename(repo_id, parent_dir, newname, ignore=oldname)
             try:
                 seafile_api.rename_file(repo_id, parent_dir, oldname, newname,
@@ -4006,6 +4012,9 @@ class DirView(APIView):
 
             try:
                 # rename duplicate name
+                refusal = _house_case.rename_refusal(repo_id, parent_dir, newname, old_dir_name)
+                if refusal:
+                    return refusal
                 checked_newname = check_filename_with_rename(
                     repo_id, parent_dir, newname, ignore=old_dir_name)
                 expected_id, perr = house_preconds.expected_id_param(request)

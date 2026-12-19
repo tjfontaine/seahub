@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from urllib.parse import quote
 
+from seahub.utils import house_case as _house_case
 from seahub.utils import preconditions as house_preconds
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.authentication import TokenAuthentication
@@ -454,6 +455,9 @@ class DirView(APIView):
 
             try:
                 # rename duplicate name
+                refusal = _house_case.rename_refusal(repo_id, parent_dir, new_dir_name, old_dir_name)
+                if refusal:
+                    return refusal
                 new_dir_name = check_filename_with_rename(repo_id, parent_dir, new_dir_name,
                                                           ignore=old_dir_name)
                 # rename dir

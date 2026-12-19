@@ -29,6 +29,7 @@ from django.http import HttpResponse
 from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from seahub.utils import preconditions as house_preconds
 from seahub.auth.utils import get_virtual_id_by_email
 from seahub.search.utils import is_path_in_virtual_root
 from .throttling import ScopedRateThrottle, AnonRateThrottle, UserRateThrottle
@@ -3155,11 +3156,18 @@ class FileView(APIView):
                 return api_error(status.HTTP_409_CONFLICT,
                                  'The new name is the same to the old')
 
+            expected_id, perr = house_preconds.expected_id_param(request)
+            if perr:
+                return perr
             newname = check_filename_with_rename(repo_id, parent_dir, newname)
             try:
                 seafile_api.rename_file(repo_id, parent_dir, oldname, newname,
-                                        username)
+                                        username,
+                                        **house_preconds.kwargs_for(parent_dir, expected_id and {oldname: expected_id}))
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 return api_error(HTTP_520_OPERATION_FAILED,
                                  "Failed to rename file: %s" % e)
 
@@ -3195,6 +3203,9 @@ class FileView(APIView):
                 return api_error(status.HTTP_403_FORBIDDEN,
                                  'You do not have permission to move file.')
 
+            expected_id, perr = house_preconds.expected_id_param(request)
+            if perr:
+                return perr
             filename = os.path.basename(path)
             new_filename = check_filename_with_rename(dst_repo_id, dst_dir, filename)
             try:
@@ -3203,8 +3214,12 @@ class FileView(APIView):
                                       dst_repo_id, dst_dir,
                                       json.dumps([new_filename]),
                                       replace=False, username=username,
-                                      need_progress=0, synchronous=1)
+                                      need_progress=0, synchronous=1,
+                                      **house_preconds.kwargs_for(src_dir, expected_id and {filename: expected_id}))
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR,
                                  "SearpcError:" + e.msg)
 
@@ -3375,11 +3390,18 @@ class FileView(APIView):
         parent_dir = os.path.dirname(path)
         file_name = os.path.basename(path)
 
+        expected_id, perr = house_preconds.expected_id_param(request)
+        if perr:
+            return perr
         try:
             seafile_api.del_file(repo_id, parent_dir,
                                  json.dumps([file_name]),
-                                 request.user.username)
+                                 request.user.username,
+                                 **house_preconds.kwargs_for(parent_dir, expected_id and {file_name: expected_id}))
         except SearpcError as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             return api_error(HTTP_520_OPERATION_FAILED,
                              "Failed to delete file.")
@@ -3976,11 +3998,18 @@ class DirView(APIView):
                 # rename duplicate name
                 checked_newname = check_filename_with_rename(
                     repo_id, parent_dir, newname)
+                expected_id, perr = house_preconds.expected_id_param(request)
+                if perr:
+                    return perr
                 # rename dir
                 seafile_api.rename_file(repo_id, parent_dir, old_dir_name,
-                                        checked_newname, username)
+                                        checked_newname, username,
+                                        **house_preconds.kwargs_for(parent_dir, expected_id and {old_dir_name: expected_id}))
                 return Response('success', status=status.HTTP_200_OK)
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 logger.error(e)
                 return api_error(HTTP_520_OPERATION_FAILED,
                                  'Failed to rename folder.')
@@ -4020,11 +4049,18 @@ class DirView(APIView):
         file_name = os.path.basename(path)
 
         username = request.user.username
+        expected_id, perr = house_preconds.expected_id_param(request)
+        if perr:
+            return perr
         try:
             seafile_api.del_file(repo_id, parent_dir,
                                  json.dumps([file_name]),
-                                 username)
+                                 username,
+                                 **house_preconds.kwargs_for(parent_dir, expected_id and {file_name: expected_id}))
         except SearpcError as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             return api_error(HTTP_520_OPERATION_FAILED,
                              "Failed to delete file.")

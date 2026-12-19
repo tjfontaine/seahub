@@ -15,6 +15,7 @@ from rest_framework import status
 
 from django.utils.translation import gettext as _
 
+from seahub.utils import preconditions as house_preconds
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.authentication import TokenAuthentication
 from seahub.api2.utils import api_error
@@ -326,11 +327,19 @@ class FileView(APIView):
                 error_msg = _("File is locked")
                 return api_error(status.HTTP_403_FORBIDDEN, error_msg)
 
+            expected_id, perr = house_preconds.expected_id_param(request)
+            if perr:
+                return perr
+
             # rename file
             new_file_name = check_filename_with_rename(repo_id, parent_dir, new_file_name)
             try:
-                seafile_api.rename_file(repo_id, parent_dir, oldname, new_file_name, username)
+                seafile_api.rename_file(repo_id, parent_dir, oldname, new_file_name, username,
+                                        **house_preconds.kwargs_for(parent_dir, expected_id and {oldname: expected_id}))
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 logger.error(e)
                 error_msg = 'Internal Server Error'
                 if str(e) == 'File type is not allowed':
@@ -411,6 +420,10 @@ class FileView(APIView):
                 file_info = self.get_file_info(username, repo_id, path)
                 return Response(file_info)
 
+            expected_id, perr = house_preconds.expected_id_param(request)
+            if perr:
+                return perr
+
             filename = os.path.basename(path)
             new_file_name = check_filename_with_rename(dst_repo_id, dst_dir, filename)
             try:
@@ -419,8 +432,12 @@ class FileView(APIView):
                                       dst_repo_id, dst_dir,
                                       json.dumps([new_file_name]),
                                       replace=False,
-                                      username=username, need_progress=0, synchronous=1)
+                                      username=username, need_progress=0, synchronous=1,
+                                      **house_preconds.kwargs_for(src_dir, expected_id and {filename: expected_id}))
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 logger.error(e)
                 error_msg = 'Internal Server Error'
                 return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)
@@ -855,13 +872,21 @@ class FileView(APIView):
             error_msg = _("File is locked")
             return api_error(status.HTTP_423_LOCKED, error_msg)
 
+        expected_id, perr = house_preconds.expected_id_param(request)
+        if perr:
+            return perr
+
         # delete file
         file_name = os.path.basename(path)
         try:
             seafile_api.del_file(repo_id, parent_dir,
                                  json.dumps([file_name]),
-                                 request.user.username)
+                                 request.user.username,
+                                 **house_preconds.kwargs_for(parent_dir, expected_id and {file_name: expected_id}))
         except SearpcError as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             error_msg = 'Internal Server Error'
             return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)

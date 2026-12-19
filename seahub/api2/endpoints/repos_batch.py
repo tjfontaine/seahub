@@ -15,6 +15,7 @@ from django.utils.translation import gettext as _
 import seaserv
 from seaserv import seafile_api, ccnet_api
 
+from seahub.utils import preconditions as house_preconds
 from seahub.api2.authentication import TokenAuthentication
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.utils import api_error
@@ -1567,6 +1568,10 @@ class ReposSyncBatchMoveItemView(APIView):
                 error_msg = _("Can't move folder %s, please check its permission.") % dirent
                 return api_error(status.HTTP_403_FORBIDDEN, error_msg)
 
+        expected_ids, perr = house_preconds.expected_ids_param(request, src_dirents)
+        if perr:
+            return perr
+
         # move file
         result = {}
         try:
@@ -1575,8 +1580,12 @@ class ReposSyncBatchMoveItemView(APIView):
                                   dst_repo_id, dst_parent_dir,
                                   json.dumps(src_dirents),
                                   replace=False, username=username,
-                                  need_progress=0, synchronous=1)
+                                  need_progress=0, synchronous=1,
+                                  **house_preconds.kwargs_for(src_parent_dir, expected_ids))
         except Exception as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             error_msg = 'Internal Server Error'
             return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)
@@ -1657,13 +1666,21 @@ class ReposBatchDeleteItemView(APIView):
                 error_msg = _("Can't delete folder %s, please check its permission.") % dirent
                 return api_error(status.HTTP_403_FORBIDDEN, error_msg)
 
+        expected_ids, perr = house_preconds.expected_ids_param(request, dirents)
+        if perr:
+            return perr
+
         # delete file
         result = {}
         try:
             seafile_api.del_file(repo_id, parent_dir,
                                  json.dumps(dirents),
-                                 username)
+                                 username,
+                                 **house_preconds.kwargs_for(parent_dir, expected_ids))
         except Exception as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             error_msg = 'Internal Server Error'
             return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)

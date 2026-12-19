@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from urllib.parse import quote
 
+from seahub.utils import preconditions as house_preconds
 from seahub.api2.throttling import UserRateThrottle
 from seahub.api2.authentication import TokenAuthentication
 from seahub.api2.utils import api_error, to_python_boolean
@@ -444,18 +445,26 @@ class DirView(APIView):
                 resp = Response(dir_info)
                 return resp
 
+            expected_id, perr = house_preconds.expected_id_param(request)
+            if perr:
+                return perr
+
             try:
                 # rename duplicate name
                 new_dir_name = check_filename_with_rename(repo_id, parent_dir, new_dir_name)
                 # rename dir
                 seafile_api.rename_file(repo_id, parent_dir, old_dir_name,
-                                        new_dir_name, username)
+                                        new_dir_name, username,
+                                        **house_preconds.kwargs_for(parent_dir, expected_id and {old_dir_name: expected_id}))
 
                 new_dir_path = posixpath.join(parent_dir, new_dir_name)
                 dir_info = self.get_dir_info(repo_id, new_dir_path)
                 resp = Response(dir_info)
                 return resp
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 logger.error(e)
                 error_msg = 'Internal Server Error'
                 return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)
@@ -526,10 +535,17 @@ class DirView(APIView):
         username = request.user.username
         parent_dir = os.path.dirname(path)
         dir_name = os.path.basename(path)
+        expected_id, perr = house_preconds.expected_id_param(request)
+        if perr:
+            return perr
         try:
             seafile_api.del_file(repo_id, parent_dir,
-                                 json.dumps([dir_name]), username)
+                                 json.dumps([dir_name]), username,
+                                 **house_preconds.kwargs_for(parent_dir, expected_id and {dir_name: expected_id}))
         except SearpcError as e:
+            presp = house_preconds.failure_response(e)
+            if presp:
+                return presp
             logger.error(e)
             error_msg = 'Internal Server Error'
             return api_error(status.HTTP_500_INTERNAL_SERVER_ERROR, error_msg)

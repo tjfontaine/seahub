@@ -290,10 +290,13 @@ def is_valid_username2(username):
 def is_valid_dirent_name(name):
     """Check whether repo/dir/file name is valid.
     """
-    for character in name:
-        # Emojis fall within the range \U0001F300 to \U0001FAD6
-        if 0x1F300 <= ord(character) <= 0x1FAD6:
-            return False
+    # Upstream refused only U+1F300-U+1FAD6 here, because its utf8mb3 tables cannot
+    # store 4-byte characters. Refuse any such character while the tables are utf8mb3
+    # (every one of them breaks the same queries), and allow all of them once they are
+    # utf8mb4 (manage.py convert_utf8mb4).
+    from seahub.utils.db_charset import db_can_store
+    if not db_can_store(name):
+        return False
     if name == '..':
         return False
     if '/' in name or '\\' in name:

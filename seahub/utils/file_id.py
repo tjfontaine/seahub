@@ -46,6 +46,20 @@ def annotate_dirents(repo_id, parent_dir, dirents, ensure=True):
         return None
     if not dirents:
         return True
+    from seahub.utils.db_charset import db_can_store
+    if not db_can_store(parent_dir):
+        for d in dirents:
+            d['dir_uuid' if d['type'] == 'dir' else 'file_uuid'] = None
+        return False
+    storable = [d for d in dirents if db_can_store(d['name'])]
+    keep = {id(d) for d in storable}
+    for d in dirents:
+        if id(d) not in keep:
+            # utf8mb3 tables cannot hold this name, so it has no id until they are converted
+            d['dir_uuid' if d['type'] == 'dir' else 'file_uuid'] = None
+    if len(storable) < len(dirents):
+        complete = annotate_dirents(repo_id, parent_dir, storable, ensure)
+        return False if complete is not None else None
     entries = [(d['name'], d['type'] == 'dir') for d in dirents]
     api, Session = _api()
     session = Session()

@@ -3492,11 +3492,18 @@ class FileDetailView(APIView):
             file_size = 0
         entry["size"] = file_size
 
-        starred_files = UserStarredFiles.objects.filter(repo_id=repo_id,
-                path=path)
-        entry["starred"] = True if len(starred_files) > 0 else False
-        file_comments = FileComment.objects.get_by_file_path(repo_id, path)
-        comment_total = file_comments.count()
+        # A path with a 4-byte character cannot be in utf8mb3 tables, and querying for
+        # it raises (error 1267): it is neither starred nor commented.
+        from seahub.utils.db_charset import db_can_store
+        if db_can_store(path):
+            starred_files = UserStarredFiles.objects.filter(repo_id=repo_id,
+                    path=path)
+            entry["starred"] = True if len(starred_files) > 0 else False
+            file_comments = FileComment.objects.get_by_file_path(repo_id, path)
+            comment_total = file_comments.count()
+        else:
+            entry["starred"] = False
+            comment_total = 0
         entry["comment_total"] = comment_total
 
         entry["can_edit"], _ = can_edit_file(file_name, file_size, repo)

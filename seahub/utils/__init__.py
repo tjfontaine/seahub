@@ -336,8 +336,23 @@ def get_no_duplicate_obj_name(obj_name, exist_obj_names):
             else:
                 i += 1
 
-def check_filename_with_rename(repo_id, parent_dir, obj_name):
+def check_filename_with_rename(repo_id, parent_dir, obj_name, ignore=None):
     exist_obj_names = list_obj_names_in_dir(repo_id, parent_dir)
+    # House fork: in a case-insensitive library, "free" means free after
+    # case folding, so the server will not refuse the name we pick; a rename
+    # passes the old name as `ignore` so a case-only rename keeps its name.
+    from seahub.utils import house_case
+    if exist_obj_names and house_case.case_insensitive(repo_id):
+        taken = {house_case.fold_key(n) for n in exist_obj_names if n != ignore}
+        if house_case.fold_key(obj_name) not in taken:
+            return obj_name
+        base, ext = os.path.splitext(obj_name)
+        i = 1
+        while True:
+            new_name = ("%s (%d)" % (base, i)) + ext if ext else "%s (%d)" % (obj_name, i)
+            if house_case.fold_key(new_name) not in taken:
+                return new_name
+            i += 1
     return get_no_duplicate_obj_name(obj_name, exist_obj_names)
 
 def list_obj_names_in_dir(repo_id, parent_dir):

@@ -430,6 +430,9 @@ class RepoView(APIView):
             "enable_onlyoffice": enable_onlyoffice,
             "monitored": monitored,
         }
+        # House fork: per-library case-insensitive names.
+        from seahub.utils import house_case
+        result["case_insensitive_names"] = house_case.case_insensitive(repo.id)
 
         return Response(result)
 

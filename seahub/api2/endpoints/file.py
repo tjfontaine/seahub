@@ -204,6 +204,9 @@ class FileView(APIView):
             try:
                 seafile_api.post_empty_file(repo_id, parent_dir, new_file_name, username)
             except Exception as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 if str(e) == 'Too many files in library.':
                     error_msg = _("The number of files in library exceeds the limit")
                     from seahub.api2.views import HTTP_447_TOO_MANY_FILES_IN_LIBRARY
@@ -332,7 +335,8 @@ class FileView(APIView):
                 return perr
 
             # rename file
-            new_file_name = check_filename_with_rename(repo_id, parent_dir, new_file_name)
+            new_file_name = check_filename_with_rename(repo_id, parent_dir, new_file_name,
+                                                       ignore=oldname)
             try:
                 seafile_api.rename_file(repo_id, parent_dir, oldname, new_file_name, username,
                                         **house_preconds.kwargs_for(parent_dir, expected_id and {oldname: expected_id}))

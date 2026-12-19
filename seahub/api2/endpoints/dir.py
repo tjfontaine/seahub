@@ -403,6 +403,9 @@ class DirView(APIView):
                             parent_dir, new_dir_name, username)
                     break
                 except SearpcError as e:
+                    presp = house_preconds.failure_response(e)
+                    if presp:
+                        return presp
                     if str(e) == 'file already exists':
                         retry_count += 1
                     else:
@@ -451,7 +454,8 @@ class DirView(APIView):
 
             try:
                 # rename duplicate name
-                new_dir_name = check_filename_with_rename(repo_id, parent_dir, new_dir_name)
+                new_dir_name = check_filename_with_rename(repo_id, parent_dir, new_dir_name,
+                                                          ignore=old_dir_name)
                 # rename dir
                 seafile_api.rename_file(repo_id, parent_dir, old_dir_name,
                                         new_dir_name, username,

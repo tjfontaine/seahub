@@ -1576,6 +1576,10 @@ class Repo(APIView):
             repo_json["magic"] = repo.magic
             repo_json["random_key"] = repo.random_key
 
+        # House fork: per-library case-insensitive names.
+        from seahub.utils import house_case
+        repo_json["case_insensitive_names"] = house_case.case_insensitive(repo.id)
+
         return Response(repo_json)
 
     def post(self, request, repo_id, format=None):
@@ -3159,7 +3163,7 @@ class FileView(APIView):
             expected_id, perr = house_preconds.expected_id_param(request)
             if perr:
                 return perr
-            newname = check_filename_with_rename(repo_id, parent_dir, newname)
+            newname = check_filename_with_rename(repo_id, parent_dir, newname, ignore=oldname)
             try:
                 seafile_api.rename_file(repo_id, parent_dir, oldname, newname,
                                         username,
@@ -3302,6 +3306,9 @@ class FileView(APIView):
                 seafile_api.post_empty_file(repo_id, parent_dir,
                                             new_file_name, username)
             except SearpcError as e:
+                presp = house_preconds.failure_response(e)
+                if presp:
+                    return presp
                 return api_error(HTTP_520_OPERATION_FAILED,
                                  'Failed to create file.')
 
@@ -3943,6 +3950,9 @@ class DirView(APIView):
                                 parent_dir, new_dir_name, username)
                         break
                     except SearpcError as e:
+                        presp = house_preconds.failure_response(e)
+                        if presp:
+                            return presp
                         if str(e) == 'file already exists':
                             retry_count += 1
                         else:
@@ -3997,7 +4007,7 @@ class DirView(APIView):
             try:
                 # rename duplicate name
                 checked_newname = check_filename_with_rename(
-                    repo_id, parent_dir, newname)
+                    repo_id, parent_dir, newname, ignore=old_dir_name)
                 expected_id, perr = house_preconds.expected_id_param(request)
                 if perr:
                     return perr

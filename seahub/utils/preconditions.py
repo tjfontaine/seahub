@@ -99,7 +99,13 @@ def kwargs_for(parent_dir, items):
 
 
 def failure_response(exc):
-    """If `exc` is a failed precondition, the 412 Response; else None."""
+    """If `exc` is a failed precondition, the 412 Response; if it is a
+    refused name in a case-insensitive library, the 409 Response; else
+    None."""
+    from seahub.utils import house_case
+    resp = house_case.collision_response(exc)
+    if resp is not None:
+        return resp
     if not supported():
         return None
     info = seafile_api.precondition_failure(exc)

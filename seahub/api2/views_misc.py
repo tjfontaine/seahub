@@ -57,5 +57,12 @@ class ServerInfoView(APIView):
             features.append(FILE_ID_FEATURE)
             info['file_id_version'] = FILE_ID_API_VERSION
 
+        # House fork: features of the seafile-server fork this Seahub is deployed with. Seahub
+        # cannot see them, so the deployment names them (HOUSE_SERVER_FEATURES, comma
+        # separated); only known names are listed. Clients can also read the fileserver's
+        # /seafhttp/protocol-version "extensions".
+        from seahub.utils.house_features import server_features
+        features.extend(server_features())
+
         info['features'] = features
         return info

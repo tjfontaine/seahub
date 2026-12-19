@@ -90,7 +90,7 @@ $('[type="submit"]').on('click', function(){
 {% if enable_sso %}
 $(function() {
     $('#shib-login').on('click', function() {
-        window.location = "{% url 'shib_login' %}{% if next %}?next={{ next|escape }}{% endif %}";
+        window.location = "{% url 'shib_login' %}"{% if next %} + "?next=" + encodeURIComponent("{{ next|escapejs }}"){% endif %};
         return false;
     });
 });

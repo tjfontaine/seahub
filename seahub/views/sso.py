@@ -5,6 +5,7 @@ import time
 import logging
 
 from django.conf import settings
+from django.core.cache import cache
 from django.urls import reverse
 from django.http import HttpResponseRedirect
 from urllib.parse import quote
@@ -18,6 +19,7 @@ from seahub.base.templatetags.seahub_tags import email2nickname
 from seahub.auth import REDIRECT_FIELD_NAME
 from seahub.auth.decorators import login_required
 from seahub.utils import render_permission_error, render_error
+from rest_framework import serializers
 from seahub.api2.utils import get_token_v1, get_token_v2
 from seahub.settings import CLIENT_SSO_VIA_LOCAL_BROWSER, CLIENT_SSO_TOKEN_EXPIRATION, LOGIN_URL
 from seahub.base.models import ClientSSOToken
@@ -168,6 +170,69 @@ def shib_login(request):
     return HttpResponseRedirect(reverse('sso') + params)
 
 
+# client platform args used to create api v2 token, sent with a shib_ prefix
+CLIENT_SSO_DEVICE_KEYS = ('platform', 'device_id', 'device_name', 'client_version', 'platform_version')
+# what a device token may carry when the client sent only its platform and device id
+CLIENT_SSO_DEVICE_DEFAULTS = {'device_name': 'unknown', 'client_version': '', 'platform_version': ''}
+
+
+def _client_sso_cache_key(token):
+    return 'client_sso_device_' + token
+
+
+def _device_fields(query):
+    return {k: query['shib_' + k] for k in CLIENT_SSO_DEVICE_KEYS if query.get('shib_' + k)}
+
+
+def _store_client_sso_device(token, query):
+    fields = _device_fields(query)
+    if fields:
+        try:
+            cache.set(_client_sso_cache_key(token), fields, CLIENT_SSO_TOKEN_EXPIRATION)
+        except Exception as e:
+            logger.warning('Client SSO: could not store device fields: %s', e)
+
+
+def _stored_client_sso_device(token):
+    try:
+        return cache.get(_client_sso_cache_key(token)) or {}
+    except Exception as e:
+        logger.warning('Client SSO: could not read stored device fields: %s', e)
+        return {}
+
+
+def _client_sso_api_token(request, token, username):
+    """The api token for a client SSO sign-in: a device token (TokenV2) from the shib_ fields of
+    the request, with the ones it lacks taken from what client_sso stored for this token; the
+    user's shared token (v1) when the client sent none. Partial fields never fail: the optional
+    ones get defaults, and without a platform and device id, or when they are invalid, the
+    sign-in gets the v1 token with a warning."""
+    queried = _device_fields(request.GET)
+    stored = _stored_client_sso_device(token)
+    fields = dict(stored, **queried)
+    if not fields:
+        return get_token_v1(username)
+
+    missing = [k for k in CLIENT_SSO_DEVICE_KEYS if k not in fields]
+    if missing:
+        logger.warning('Client SSO token %s...: device fields %s missing (query has %s, stored %s)',
+                       token[:8], ','.join(missing), ','.join(sorted(queried)) or 'none',
+                       ','.join(sorted(stored)) or 'none')
+    if 'platform' not in fields or 'device_id' not in fields:
+        logger.warning('Client SSO token %s...: no platform or device id, using the v1 token', token[:8])
+        return get_token_v1(username)
+    for k, v in CLIENT_SSO_DEVICE_DEFAULTS.items():
+        fields.setdefault(k, v)
+    try:
+        return get_token_v2(request, username, fields['platform'], fields['device_id'],
+                            fields['device_name'], fields['client_version'],
+                            fields['platform_version'])
+    except serializers.ValidationError as e:
+        logger.warning('Client SSO token %s...: device fields rejected (%s), using the v1 token',
+                       token[:8], e)
+        return get_token_v1(username)
+
+
 def client_sso(request, token):
     if not CLIENT_SSO_VIA_LOCAL_BROWSER:
         return render_error(request, 'Feature is not enabled.')
@@ -180,6 +245,11 @@ def client_sso(request, token):
         return render_error(request, error_msg)
 
     next_page = reverse('client_sso_complete', args=[token, ])
+
+    # Keep the client's device fields server-side too: they ride to the complete page inside
+    # the login page's next, and a login path that decodes next without re-encoding it drops
+    # everything after the first '&'.
+    _store_client_sso_device(token, request.GET)
 
     # client platform args used to create api v2 token
     req_qs = request.META['QUERY_STRING']
@@ -219,27 +289,12 @@ def client_sso_complete(request, token):
         username = request.user.username
 
         if t.is_waiting():
-            # generate tokenv2 using information in request params
-            keys = (
-                'platform',
-                'device_id',
-                'device_name',
-                'client_version',
-                'platform_version',
-            )
-            if all(['shib_' + key in request.GET for key in keys]):
-                platform = request.GET['shib_platform']
-                device_id = request.GET['shib_device_id']
-                device_name = request.GET['shib_device_name']
-                client_version = request.GET['shib_client_version']
-                platform_version = request.GET['shib_platform_version']
-                api_token = get_token_v2(
-                    request, username, platform, device_id,
-                    device_name, client_version, platform_version)
-            elif all(['shib_' + key not in request.GET for key in keys]):
-                api_token = get_token_v1(username)
-
+            api_token = _client_sso_api_token(request, token, username)
             t.completed(username=username, api_key=api_token.key)
+            try:
+                cache.delete(_client_sso_cache_key(token))
+            except Exception:
+                pass
             logger.info('Client SSO success, token: %s, user: %s' % (token, username))
         else:
             logger.warning('Client SSO token is not waiting, skip.')
